@@ -130,6 +130,10 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .slot .kind { font: 700 14px var(--body); color: var(--dim); }
 .slot canvas { width: 150px; height: 150px; margin-top: 6px; }
 .slot.empty { --edge: #2a3350; --edge2: #1a2030; opacity: .7; }
+.slot .pname { margin-top: 6px; width: 190px; height: 30px; text-align: center; font: 700 16px var(--body); color: #fff; background: rgba(5,7,14,.75); border: 1px solid var(--edge); border-radius: 6px; padding: 0 8px; outline: none; -webkit-user-select: text; user-select: text; cursor: text; }
+.slot .pname:focus { box-shadow: 0 0 10px var(--edge); }
+.slot .pname::placeholder { color: var(--dim); }
+.keys-hint { line-height: 1.65 !important; padding-top: 8px !important; padding-bottom: 8px !important; }
 .slot .num { position: absolute; top: 10px; left: 18px; font: 22px var(--title); color: var(--edge); }
 .lobby-opts { position: absolute; right: 60px; left: 60px; top: 472px; display: flex; gap: 16px; align-items: stretch; }
 .opt { --cut: 12px; padding: 12px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 210px; }
@@ -706,7 +710,7 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
     master: 0.8, music: 0.55, sfx: 0.9,
     quality: 'high', shake: 1, slowmo: true, showFps: false,
     botDiff: 'med', binds: null, lang: 'en', colorblind: false,
-    hudSize: 1, nick: '', friendCode: '', friends: [], presence: false, cloudKey: '',
+    hudSize: 1, nick: '', nick2: '', friendCode: '', friends: [], presence: false, cloudKey: '',
   });
   BR.defaultLoadout = (p) => ({
     head: null, body: null, paint: 'paint_steel',
@@ -1411,6 +1415,8 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
   "jump (twice in the air)": "قفز (مرتين بالهواء)",
   "drop": "نزول",
   "aim • left click fire • right click block": "تصويب • زر أيسر إطلاق • زر أيمن صد",
+  "left click fire": "زر أيسر إطلاق", "right click block": "زر أيمن صد", "jump": "قفز", "Player 2 name": "اسم لاعب ٢",
+  "Solo play: Space jumps, left click fires, right click blocks; the robot faces the way it walks. Player 1 can also jump with Space and use the mouse buttons.": "اللاعب الواحد: المسافة للقفز، الزر الأيسر للإطلاق، الزر الأيمن للصد، والروبوت يلتفت للجهة اللي يمشي لها. لاعب ١ بعد يقدر يقفز بالمسافة ويستخدم أزرار الماوس.",
   "shove": "دفّة",
   "throw weapon": "رمي السلاح",
   "fire": "إطلاق",
@@ -1505,7 +1511,9 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
     endFrame() { pressedSet.clear(); mouse.lp = mouse.rp = false; },
     captureNext(cb) { captureCb = cb; },
     attach(win, toLogical) {
+      const typing = (e) => { const t = e.target; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
       win.addEventListener('keydown', (e) => {
+        if (typing(e)) return;
         if (captureCb) { e.preventDefault(); const cb = captureCb; captureCb = null; cb(e.code); return; }
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Tab'].includes(e.code)) e.preventDefault();
         Input._keyDown(e.code);
@@ -1531,16 +1539,17 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
       // solo = P1 movement keys + mouse for aim/fire/block; Shift/Q are extra shove/throw keys
       const b = B.p1;
       return {
-        left: Input.isDown(b.left), right: Input.isDown(b.right), up: Input.isDown(b.up) || Input.isDown('Space'), down: Input.isDown(b.down),
+        left: Input.isDown(b.left), right: Input.isDown(b.right), up: Input.isDown(b.up), down: Input.isDown(b.down), space: Input.isDown('Space'),
         fire: mouse.l || Input.isDown(b.fire), block: mouse.r || Input.isDown(b.block),
         shove: Input.isDown('ShiftLeft') || Input.isDown('ShiftRight') || Input.isDown(b.shove), throw: Input.isDown('KeyQ') || Input.isDown(b.throw),
         emote: Input.isDown(b.emote || 'KeyT'),
       };
     }
     const b = B[who];
+    const p1 = who === 'p1'; // player 1 also jumps with Space and fires / blocks with the mouse buttons
     return {
-      left: Input.isDown(b.left), right: Input.isDown(b.right), up: Input.isDown(b.up), down: Input.isDown(b.down),
-      fire: Input.isDown(b.fire), block: Input.isDown(b.block), shove: Input.isDown(b.shove), throw: Input.isDown(b.throw),
+      left: Input.isDown(b.left), right: Input.isDown(b.right), up: Input.isDown(b.up), down: Input.isDown(b.down), space: p1 && Input.isDown('Space'),
+      fire: Input.isDown(b.fire) || (p1 && mouse.l), block: Input.isDown(b.block) || (p1 && mouse.r), shove: Input.isDown(b.shove), throw: Input.isDown(b.throw),
       emote: Input.isDown(b.emote || (who === 'p2' ? 'Quote' : 'KeyT')),
     };
   };
@@ -1549,10 +1558,10 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
   BR.mapIntent = (raw, scheme) => {
     const move = (raw.right ? 1 : 0) - (raw.left ? 1 : 0);
     const fire = !!raw.fire;
-    const i = { move, jump: !!raw.up, drop: !!raw.down, fire, block: !!raw.block, shove: !!raw.shove, throw: !!raw.throw, emote: !!raw.emote, aimTilt: 0, aimX: 0, aimY: 0, hasAim: false };
+    const i = { move, jump: !!(raw.up || raw.space), drop: !!raw.down, fire, block: !!raw.block, shove: !!raw.shove, throw: !!raw.throw, emote: !!raw.emote, aimTilt: 0, aimX: 0, aimY: 0, hasAim: false };
     if (scheme === 'kb' && fire) {
       i.aimTilt = raw.up ? -1 : raw.down ? 1 : 0;
-      i.jump = false;
+      i.jump = !!raw.space;
       i.drop = false;
     }
     return i;
@@ -7128,12 +7137,14 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
       this.parts = [];
       const save = BR.save || BR.defaultSave();
       const names = BR.shuffle(BOT_NAMES.slice());
+      const online = !!(BR.Net && BR.Net.connected);
+      const ownName = (k) => { const v = k === 'p1' && (!online || BR.Net.role === 'host') ? save.settings.nick : k === 'p2' && !online ? save.settings.nick2 : ''; return typeof v === 'string' ? v.replace(/[<>]/g, '').trim().slice(0, 16) : ''; };
       this.slots.forEach((s, i) => {
         if (!s || s.kind === 'empty') return;
         const team = this.teams ? (i < 2 ? 0 : 1) : i;
         const LO = (this.cfg && this.cfg.loadouts) || {};
         const loadout = s.kind === 'p1' ? LO.p1 || save.equipped[0] : s.kind === 'p2' ? LO.p2 || save.equipped[1] : LO[s.kind] ? LO[s.kind] : (BR.randomLoadout ? BR.randomLoadout() : BR.defaultLoadout(i % 2));
-        this.parts.push({ slot: i, kind: s.kind, diff: s.diff || save.settings.botDiff || 'med', team, loadout, name: s.kind === 'bot' ? names[i] : SLOT_NAMES[(+String(s.kind).slice(1) || 2) - 1] || 'Player', human: s.kind !== 'bot' });
+        this.parts.push({ slot: i, kind: s.kind, diff: s.diff || save.settings.botDiff || 'med', team, loadout, name: s.kind === 'bot' ? names[i] : ownName(s.kind) || SLOT_NAMES[(+String(s.kind).slice(1) || 2) - 1] || 'Player', custom: s.kind !== 'bot' && !!ownName(s.kind), human: s.kind !== 'bot' });
         const key = this.teams ? team : i;
         this.scores[key] = 0;
       });
@@ -9150,7 +9161,7 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
   function localRaw() {
     // either half of the keyboard (and pad 1) drives your robot online
     const a = origReadRaw('p1'), b = origReadRaw('p2'), p = origReadPad ? origReadPad(0) : null;
-    const r = {}; for (const k of KEYS) r[k] = !!(a[k] || b[k] || (p && p[k])); return r;
+    const r = {}; for (const k of KEYS) r[k] = !!(a[k] || b[k] || (p && p[k])); if (a.space) r.up = true; return r;
   }
   function hookInput() {
     if (origReadRaw) return;
@@ -10017,6 +10028,18 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
         const label = s.kind === 'bot' ? `Bot — ${DIFF_NAME[s.diff]}` : /^p[2-4]$/.test(s.kind) && BR.Net && BR.Net.connected ? '🌐 ' + BR.t('Online friend') + (s.kind === 'p2' ? '' : ' ' + s.kind.slice(1)) : KIND_NAME[s.kind];
         card.appendChild(h('div', 'who', survivalLock ? 'Locked' : label));
         card.appendChild(h('div', 'kind', survivalLock ? 'Survival is players only' : s.kind === 'empty' ? 'Click to add' : 'Click to change'));
+        const nameKey = s.kind === 'p1' && !(BR.Net && BR.Net.connected && BR.Net.role !== 'host') ? 'nick' : s.kind === 'p2' && !(BR.Net && BR.Net.connected) ? 'nick2' : null;
+        if (nameKey && !survivalLock) {
+          const inp = document.createElement('input');
+          inp.className = 'pname'; inp.maxLength = 16; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('data-no-i18n', '');
+          inp.placeholder = BR.t(nameKey === 'nick' ? 'Your name' : 'Player 2 name');
+          inp.value = save.settings[nameKey] || '';
+          const keep = () => { save.settings[nameKey] = inp.value.replace(/[<>]/g, '').trim().slice(0, 16); BR.writeSave(save); };
+          inp.addEventListener('input', keep); inp.addEventListener('change', keep);
+          for (const ev of ['click', 'mousedown', 'pointerdown']) inp.addEventListener(ev, (e) => e.stopPropagation());
+          inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); });
+          card.appendChild(inp);
+        }
         if (!survivalLock) card.addEventListener('click', () => { cycle(i); sfx('ui_click'); });
         card.addEventListener('mouseenter', () => sfx('ui_hover'));
         slotsEl.appendChild(card);
@@ -10099,10 +10122,10 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
     const humans = slots.filter((s) => /^p\d$/.test(s.kind)).length;
     const d = h('div', 'keys-hint cut');
     if (humans <= 1) {
-      d.innerHTML = `<b>SOLO:</b> ${k(B.p1.left)}${k(B.p1.right)} move • ${k(B.p1.up)} or ${k('Space')} jump (twice in the air) • ${k(B.p1.down)} drop<br>` +
-        `<b>MOUSE:</b> aim • left click fire • right click block • ${k('ShiftLeft')} shove • ${k('KeyQ')} throw weapon`;
+      d.innerHTML = `<b>SOLO:</b> ${k(B.p1.left)}${k(B.p1.right)} move • ${k('Space')} jump (twice in the air) • ${k(B.p1.down)} drop<br>` +
+        `<b>MOUSE:</b> left click fire • right click block • ${k('ShiftLeft')} shove • ${k('KeyQ')} throw weapon`;
     } else {
-      d.innerHTML = `<b>PLAYER 1:</b> ${k(B.p1.left)}${k(B.p1.up)}${k(B.p1.right)}${k(B.p1.down)} • fire ${k(B.p1.fire)} • block ${k(B.p1.block)} • shove ${k(B.p1.shove)} • throw ${k(B.p1.throw)}<br>` +
+      d.innerHTML = `<b>PLAYER 1:</b> ${k(B.p1.left)}${k(B.p1.up)}${k(B.p1.right)}${k(B.p1.down)} • jump ${k('Space')} • fire ${k(B.p1.fire)} • block ${k(B.p1.block)} • shove ${k(B.p1.shove)} • throw ${k(B.p1.throw)}<br>` +
         `<b>PLAYER 2:</b> ${k(B.p2.left)}${k(B.p2.up)}${k(B.p2.right)}${k(B.p2.down)} • fire ${k(B.p2.fire)} • block ${k(B.p2.block)} • shove ${k(B.p2.shove)} • throw ${k(B.p2.throw)}<br>` +
         `<span style="color:#8a97b4">Hold fire + up/down to tilt your aim</span>`;
     }
@@ -10240,7 +10263,7 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
         wrap.appendChild(grid); wrap.appendChild(warn);
         const reset = btn('Reset to defaults', '↺', 'small', () => { binds = JSON.parse(JSON.stringify(BR.DEFAULT_BINDS)); S.binds = null; commit(); warn.textContent = ''; draw(); });
         reset.style.marginTop = '12px'; wrap.appendChild(reset);
-        wrap.appendChild(h('div', 'kind', '<br>Solo play: the mouse aims, fires and blocks; movement uses the Player 1 keys.'));
+        wrap.appendChild(h('div', 'kind', '<br>Solo play: Space jumps, left click fires, right click blocks; the robot faces the way it walks. Player 1 can also jump with Space and use the mouse buttons.'));
         wrap.appendChild(h('div', 'kind', 'Bot personalities: 🔥 rusher • 🎯 sniper • 😎 show-off • 🧠 tactician'));
         wrap.appendChild(h('div', 'kind', 'Emote wheel: hold T, move the mouse to an emote, let go'));
         wrap.appendChild(h('div', 'kind', 'Emotes: T (Player 1) • \' (Player 2) • Back/Select on a gamepad'));
@@ -11258,7 +11281,7 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
           const ft = match.state === 'countdown' ? 0 : (world.fightT || 0);
           if ((match.state === 'countdown' || ft < 2.2) && match.mode !== 'survival') {
             const bob = Math.sin(performance.now() / 120) * 5, a = match.state === 'countdown' ? 1 : Math.max(0, 1 - (ft - 1.6) / 0.6);
-            const lbl = match.parts.filter((p) => p.human).length > 1 ? BR.t(String(r.part.kind).toUpperCase()) : BR.t('YOU');
+            const lbl = r.part.custom ? r.part.name : match.parts.filter((p) => p.human).length > 1 ? BR.t(String(r.part.kind).toUpperCase()) : BR.t('YOU');
             ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
             ctx.font = "26px 'Russo One', 'Lalezar'"; ctx.lineWidth = 5; ctx.strokeStyle = '#05070c';
             ctx.strokeText(lbl, x, y - 52 + bob); ctx.fillStyle = col; ctx.fillText(lbl, x, y - 52 + bob);
@@ -11269,8 +11292,9 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
             ctx.restore();
           }
           ctx.fillStyle = col; ctx.font = "16px 'Russo One', 'Lalezar'"; ctx.textAlign = 'center';
-          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(5,7,12,.9)'; ctx.strokeText(BR.t(String(r.part.kind).toUpperCase()), x, y - 6);
-          ctx.fillText(BR.t(String(r.part.kind).toUpperCase()), x, y - 6);
+          const tag = r.part.custom ? r.part.name : BR.t(String(r.part.kind).toUpperCase());
+          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(5,7,12,.9)'; ctx.strokeText(tag, x, y - 6);
+          ctx.fillText(tag, x, y - 6);
           ctx.beginPath(); ctx.moveTo(x - 5, y - 4); ctx.lineTo(x + 5, y - 4); ctx.lineTo(x, y - 1); ctx.fill();
           // ammo left, right next to your health bar
           const wp = r.weapon;
@@ -11496,11 +11520,8 @@ body.hand-art .logo { filter: drop-shadow(3px 3px 0 #1a1320); }
       // a gamepad (pad 1 for player 1 / solo, pad 2 for player 2) adds to the keyboard
       const pad = BR.readPad ? BR.readPad(pl.scheme === 'p2' ? 1 : 0) : null;
       if (pad) for (const k of ['left', 'right', 'up', 'down', 'fire', 'block', 'shove', 'throw', 'emote']) raw[k] = raw[k] || pad[k];
-      const intent = BR.mapIntent(raw, pl.scheme === 'solo' ? 'solo' : 'kb');
-      if (pl.scheme === 'solo') {
-        const m = BR.Camera.toWorld(BR.Input.mouse.x, BR.Input.mouse.y);
-        intent.aimX = m.x; intent.aimY = m.y; intent.hasAim = true;
-      } else if (pl.robot && pl.robot.alive && this.world) {
+      const intent = BR.mapIntent(raw, 'kb');
+      if (pl.robot && pl.robot.alive && this.world) {
         // keyboard aim assist: snap toward nearest enemy within ±30° of the facing/tilt direction
         const r = pl.robot, world = this.world;
         const face = intent.move || r.facing;
